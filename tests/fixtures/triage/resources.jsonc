@@ -1,0 +1,5 @@
+{
+  "streams": [{ "name": "decisions" }],
+  "sinks": [{ "name": "traces", "bucket": "tinyflare", "path": "traces", "interval_seconds": 10 }],
+  "pipelines": [{ "name": "archive_traces", "sql": "INSERT INTO traces SELECT * FROM decisions" }]
+}

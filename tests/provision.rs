@@ -470,3 +470,53 @@ fn two_wrangler_files_link_workers_by_named_rpc_entrypoint() {
         .unwrap();
     assert_eq!(data, json!([{"id":12,"cents":137},"ok"]));
 }
+
+#[test]
+fn triage_worker_queues_an_alert_and_returns_the_deployment_report() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    for (name, data) in [
+        ("worker.mjs", include_str!("fixtures/triage/worker.mjs")),
+        (
+            "wrangler.jsonc",
+            include_str!("fixtures/triage/wrangler.jsonc"),
+        ),
+        (
+            "resources.jsonc",
+            include_str!("fixtures/triage/resources.jsonc"),
+        ),
+    ] {
+        fs::write(dir.join(name), data).unwrap();
+    }
+    let server = Server::start(dir);
+    let url = server.apply(dir, true);
+    server
+        .client
+        .put(&url)
+        .body(r#"{"revision":"v42"}"#)
+        .send()
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let response = server
+        .client
+        .post(&url)
+        .body(r#"{"run_id":"demo","latency_ms":850}"#)
+        .send()
+        .unwrap();
+    assert_eq!(response.status(), 202);
+    server.tick("queues/dispatch");
+    let report: Value = server
+        .client
+        .get(format!("{url}?id=demo"))
+        .send()
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(
+        report,
+        json!({"run_id":"demo","tool":"inspect_deploy","revision":"v42"})
+    );
+}

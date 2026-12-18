@@ -31,26 +31,52 @@ Look for **Hello from Tinyflare**. Open [the page](http://127.0.0.1:8787/cdn-cgi
 
 Stop the server with Ctrl+C. Start it again with the same command and refresh the page. The deployment persists in `.state/`.
 
-## Run an incident triage agent
+## Run an agent harness on Tinyflare
 
-Should the agent check the latest deployment or keep monitoring? After building both binaries above, run this integration test with Python 3.9+. It starts its own temporary server and deploys a [Worker](tests/fixtures/triage/worker.mjs) using [Wrangler JSONC](tests/fixtures/triage/wrangler.jsonc). A deterministic rule stands in for a model, so you can test the whole path offline.
+Suppose an on-call agent gets a latency alert. Its [JavaScript Worker](tests/fixtures/triage/worker.mjs) queues the alert with `env.JOBS.send()` and returns HTTP 202. The queue handler runs the harness. Each message selects a tool, saves the result and emits a trace before acknowledgement.
+
+```js
+function plan(latencyMs) {
+  return latencyMs > 500 ? "inspect_deploy" : "monitor";
+}
+
+export default {
+  // HTTP handler omitted
+  async queue(batch, env) {
+    for (const message of batch.messages) {
+      const { run_id, latency_ms } = message.body;
+      const tool = plan(latency_ms);
+      const deploy = tool === "inspect_deploy" ? await env.REPORTS.get("deploy.json") : null;
+      const decision = { run_id, tool, revision: deploy ? (await deploy.json()).revision : "none" };
+      await env.REPORTS.put("runs/" + run_id, JSON.stringify(decision));
+      await env.TRACE.send([decision]);
+      message.ack();
+    }
+  }
+};
+```
+
+For offline testing, `plan()` selects a deployment lookup above 500 ms and monitoring otherwise. Replace it with your tool selector. R2 holds the latest report for each run. A [Basin Pipeline](tests/fixtures/triage/resources.jsonc) streams the decisions into JSON files under `traces/` in R2.
+
+With the quickstart server running, deploy the [bindings](tests/fixtures/triage/wrangler.jsonc) and pipeline from a second terminal.
 
 ```sh
-python3 -B tests/agent_harness.py
+project=tests/fixtures/triage
+agent=$(./target/debug/tinyflare-provision apply \
+  --origin http://127.0.0.1:8787 \
+  --config "$project/wrangler.jsonc" --resources "$project/resources.jsonc")
 ```
 
-1. **Stream incidents.** The [Python harness](tests/agent_harness.py) publishes two latency readings to K2, leases them through a subscription and posts each to the Worker.
-2. **Queue the work.** The Worker returns HTTP 202 after enqueueing each job. Its queue handler calls `plan()`. Above 500 ms it reads the latest deployment from R2. Otherwise it keeps monitoring.
-3. **Check the decisions.** The handler saves each report in R2 and sends a trace to a Basin Pipeline. The harness advances the test clock to flush the Iceberg table, compares the SQL rows with the reports and acknowledges the K2 batch.
+Seed a deployment, submit an alert and poll for the report.
 
-You should see one line per run, with the run ID, selected tool and revision.
-
-```text
-a inspect_deploy v42
-b monitor none
+```sh
+curl -fsS -X PUT "$agent" -d '{"revision":"v42"}'
+curl -fsS "$agent" -d '{"run_id":"demo","latency_ms":850}'
+curl -fs --retry 5 --retry-all-errors --retry-delay 1 "${agent}?id=demo"
+# {"run_id":"demo","tool":"inspect_deploy","revision":"v42"}
 ```
 
-To adapt this to your agent, replace `plan()` with your tool selector. Keep the run ID stable across retries. K2 and Queues can redeliver, so deduplicate trace events and guard any tool that changes external state.
+Try 120 ms with a fresh run ID to see `monitor`. Open [Local activity](http://127.0.0.1:8787/cdn-cgi/local/observe) to follow the calls. Queue retries can repeat tool calls and trace events, so use the run ID to deduplicate side effects.
 
 ## Bring your own project
 
