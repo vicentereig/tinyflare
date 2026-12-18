@@ -1,0 +1,11 @@
+{
+  "name": "triage",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "r2_buckets": [{ "binding": "REPORTS", "bucket_name": "tinyflare" }],
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "jobs" }],
+    "consumers": [{ "queue": "jobs", "max_batch_size": 1 }]
+  },
+  "pipelines": [{ "binding": "TRACE", "stream": "decisions" }]
+}

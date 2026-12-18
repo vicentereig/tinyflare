@@ -31,6 +31,27 @@ Look for **Hello from Tinyflare**. Open [the page](http://127.0.0.1:8787/cdn-cgi
 
 Stop the server with Ctrl+C. Start it again with the same command and refresh the page. The deployment persists in `.state/`.
 
+## Run an incident triage agent
+
+Should the agent check the latest deployment or keep monitoring? After building both binaries above, run this integration test with Python 3.9+. It starts its own temporary server and deploys a [Worker](tests/fixtures/triage/worker.mjs) using [Wrangler JSONC](tests/fixtures/triage/wrangler.jsonc). A deterministic rule stands in for a model, so you can test the whole path offline.
+
+```sh
+python3 -B tests/agent_harness.py
+```
+
+1. **Stream incidents.** The [Python harness](tests/agent_harness.py) publishes two latency readings to K2, leases them through a subscription and posts each to the Worker.
+2. **Queue the work.** The Worker returns HTTP 202 after enqueueing each job. Its queue handler calls `plan()`. Above 500 ms it reads the latest deployment from R2. Otherwise it keeps monitoring.
+3. **Check the decisions.** The handler saves each report in R2 and sends a trace to a Basin Pipeline. The harness advances the test clock to flush the Iceberg table, compares the SQL rows with the reports and acknowledges the K2 batch.
+
+You should see one line per run, with the run ID, selected tool and revision.
+
+```text
+a inspect_deploy v42
+b monitor none
+```
+
+To adapt this to your agent, replace `plan()` with your tool selector. Keep the run ID stable across retries. K2 and Queues can redeliver, so deduplicate trace events and guard any tool that changes external state.
+
 ## Bring your own project
 
 - [Provision a Worker](docs/provision.md) from Wrangler JSONC, built JavaScript and static assets. Run `tinyflare-provision flags` before startup to find any extra bucket arguments.

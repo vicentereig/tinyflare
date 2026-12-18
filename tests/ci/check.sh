@@ -15,6 +15,7 @@ cargo build --offline --locked --bins
 cargo run --offline --locked -- --help >/dev/null
 cargo run --offline --locked --bin tinyflare-provision -- --help >/dev/null
 cargo test --offline --locked --no-fail-fast -- --test-threads=2
+python3 -B tests/agent_harness.py
 python3 tests/conformance/coverage.py > "$scratch/coverage.csv"
 
 if [[ ${1:-no} == yes ]]; then
