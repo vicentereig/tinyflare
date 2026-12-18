@@ -1,0 +1,10 @@
+.state/
+/target/
+/.bin/
+.data/
+.DS_Store
+__pycache__/
+.env
+.env.*
+.venv/
+.wrangler/

@@ -1,0 +1,5 @@
+{"source":"public","url":"https://developers.cloudflare.com/k2/features/produce/","case":"k2.invalid","expect":{"/status":400,"/success":false,"/error/code":10204,"/error/retryable":false}}
+{"source":"public","url":"https://developers.cloudflare.com/k2/reference/delivery-guarantees/","case":"k2.first","expect":{"/effect/records":1,"/effect/lease_ms":300000,"/effect/batch":"batch_id#1","/effect/payload_matches":true}}
+{"source":"public","url":"https://developers.cloudflare.com/k2/features/consume/","case":"k2.again","expect":{"/effect/records":1,"/effect/batch":"batch_id#2","/effect/payload_matches":true}}
+{"source":"public","url":"https://developers.cloudflare.com/k2/features/consume/","case":"k2.empty","expect":{"/success":true,"/effect/records":0,"/effect/null_lease":true,"/effect/null_batch":true}}
+{"source":"public","url":"https://developers.cloudflare.com/basin-sql/reference/limitations-best-practices/","case":"sql.invalid","expect":{"/error/code":40004}}

@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinyflare observability</title>
+<meta name="description" content="Inspect local Tinyflare traffic, resource use and recent traces.">
+<link rel="icon" href="data:,">
+<style>
+/* Hallmark · v2.0.0 · shape: app screen · scope: app · theme: custom · idea: "Read a request across the whole process on one time axis" · vibe: "quiet laboratory instrument for local development" · axes: light/system-sans/cool · posture: restrained, petrol for activity and rust for failures · signature: linked sample cursor · material: local telemetry and published Paris rates */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: hierarchy, replaced competing stat boxes with one aligned instrument */
+:root {
+  --color-paper: oklch(98% .006 184);
+  --color-surface: oklch(99.8% .002 184);
+  --color-ink: oklch(24% .034 188);
+  --color-muted: oklch(46% .024 188);
+  --color-rule: oklch(88% .016 188);
+  --color-field: oklch(60% .023 188);
+  --color-accent: oklch(44% .092 180);
+  --color-accent-ink: var(--color-surface);
+  --color-line: oklch(51% .099 180);
+  --color-tint: oklch(93% .039 180);
+  --color-warn: oklch(48% .15 36);
+  --color-notice: oklch(96% .035 55);
+  --color-night: oklch(25% .044 190);
+  --color-light: oklch(88% .025 190);
+  --color-flare: oklch(87% .14 159);
+  --font-body: system-ui, sans-serif;
+  --font-code: ui-monospace, Menlo, Consolas, monospace;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --gutter: clamp(16px, 4%, 56px);
+  --label: 13px;
+  --small: 14px;
+}
+* { box-sizing: border-box }
+html, body { overflow-x: clip }
+html { scroll-padding-top: var(--space-4); scrollbar-color: var(--color-field) var(--color-paper) }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font: 16px/1.5 var(--font-body); font-variant-numeric: tabular-nums; caret-color: var(--color-accent) }
+::selection { color: var(--color-ink); background: var(--color-flare) }
+[hidden] { display: none !important }
+h1, h2, p { margin: 0 }
+h1, h2 { font-size: 21px; line-height: 1.25; font-weight: 650; letter-spacing: -.025em; overflow-wrap: break-word; min-width: 0; text-wrap: balance }
+p { max-width: 72ch; text-wrap: pretty }
+a { color: var(--color-accent); text-underline-offset: .2em }
+a:hover { text-decoration-thickness: 2px }
+button, select, input {
+  font: inherit; font-size: var(--small); color: inherit; min-height: 36px;
+  background: var(--color-surface); border: 1px solid var(--color-field);
+  border-radius: 6px; padding: var(--space-1) var(--space-3); min-width: 0;
+}
+button, select { cursor: pointer }
+button, nav a { font-weight: 550; white-space: nowrap }
+button:hover, select:hover { background: var(--color-tint) }
+button:active, button[aria-pressed=true] { background: var(--color-accent); color: var(--color-accent-ink); border-color: var(--color-accent) }
+button:disabled { opacity: .6; cursor: not-allowed }
+input:invalid { border-color: var(--color-warn); background: var(--color-notice) }
+:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px }
+header :focus-visible { outline-color: var(--color-flare) }
+.wrap { max-width: 1320px; margin-inline: auto; padding-inline: var(--gutter) }
+.row, .bar, nav, .brand, .controls, .range, .counts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) }
+.row, .bar { justify-content: space-between }
+header { background: var(--color-night); color: var(--color-surface) }
+.bar { min-height: 64px; padding-block: var(--space-2); gap: var(--space-5) }
+.brand { font-size: 20px; font-weight: 650; gap: var(--space-2); letter-spacing: -.035em }
+.brand svg { color: var(--color-flare) }
+nav { margin-right: auto; gap: var(--space-5); margin-left: var(--space-5) }
+nav a { font-size: var(--small); color: var(--color-light); text-decoration: none; line-height: 44px }
+nav a:hover { color: var(--color-flare) }
+.controls { gap: var(--space-4) }
+#state { color: var(--color-flare); font-size: var(--small) }
+#clock { color: var(--color-light); font-size: var(--label) }
+#pause { background: var(--color-night); color: var(--color-surface); display: inline-flex; align-items: center; gap: var(--space-2) }
+#pause:hover, #pause:active { background: var(--color-accent) }
+section { margin-block: var(--space-8) var(--space-10) }
+.title { margin-bottom: var(--space-4) }
+.hint, small, .counts, .filters, label { font-size: var(--label); color: var(--color-muted) }
+.counts { gap: var(--space-4) }
+.counts b { color: var(--color-ink); font-size: var(--small) }
+.range { gap: 0 }
+.range button { border-radius: 0; min-width: 56px }
+.range button + button { margin-left: -1px }
+.range button:first-child { border-radius: 6px 0 0 6px }
+.range button:last-child { border-radius: 0 6px 6px 0 }
+.range button:focus-visible { z-index: 1 }
+.notice { padding: var(--space-3) var(--space-4); background: var(--color-notice); font-size: var(--small); color: var(--color-warn); margin-bottom: var(--space-3) }
+.instrument {
+  --rail: 225px; --scale: 94px;
+  background: var(--color-surface); border: 1px solid var(--color-rule);
+  border-radius: 10px; padding: var(--space-2) var(--space-6) var(--space-3);
+}
+.lane, .axis { display: grid; align-items: center; grid-template-columns: var(--rail) minmax(0, 1fr) var(--scale) }
+.lane { padding-block: var(--space-3) }
+.lane + .lane { border-top: 1px solid var(--color-rule) }
+.reading { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1); padding-right: var(--space-5) }
+.reading b { font-size: 17px; font-weight: 600 }
+.reading span { font-size: var(--small); font-weight: 550 }
+#throughput { display: block }
+#throughput b { font-size: 34px; display: block; letter-spacing: -.04em; line-height: 1.25 }
+#throughput small { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2) }
+#throughput small::before { content: ""; width: 15px; border-top: 2px solid var(--color-warn) }
+.limit { grid-column: 3; grid-row: 1; font-size: var(--label); text-align: right; color: var(--color-muted) }
+.limit:not(:empty)::before { content: "Peak"; display: block; font-size: 12px }
+.plot { position: relative; height: 46px; cursor: crosshair }
+#traffic { height: 116px }
+#latency { height: 64px }
+.plot svg { display: block; height: 100%; width: 100%; overflow: visible }
+.grid { stroke: var(--color-rule); stroke-width: 1; fill: none }
+.line { stroke: var(--color-line); stroke-width: 2; stroke-linejoin: round; fill: none }
+.area { fill: var(--color-tint) }
+.point { fill: var(--color-line) }
+.line.error { stroke: var(--color-warn); stroke-dasharray: 4 2 }
+.point.error { fill: var(--color-warn) }
+.plot:after { content: attr(data-note); position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-muted); font-size: var(--label); text-align: center }
+.inspecting .plot:before { content: ""; position: absolute; inset-block: 0; left: var(--cursor); border-left: 1px solid var(--color-ink) }
+#scrub { grid-column: 2; width: 100%; margin: 0; min-height: 26px; padding: 0; border: 0; appearance: none; background: none; accent-color: var(--color-accent); cursor: ew-resize }
+#scrub::-webkit-slider-runnable-track { height: 2px; background: var(--color-field) }
+#scrub::-webkit-slider-thumb { margin-top: -7px }
+#scrub::-moz-range-track { height: 2px; background: var(--color-field) }
+#ticks { grid-column: 2; display: flex; justify-content: space-between; color: var(--color-muted); font-size: 12px }
+#at { grid-column: 1; font-size: var(--label); color: var(--color-accent); font-weight: 550 }
+.under { margin-top: var(--space-2) }
+.scroll { overflow: auto; max-height: 410px; scrollbar-gutter: stable }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--small) }
+th, td { padding: var(--space-3); white-space: nowrap; text-align: right; border-bottom: 1px solid var(--color-rule); background: var(--color-surface) }
+th { position: sticky; top: 0; background: var(--color-paper); color: var(--color-muted); font-size: var(--label); font-weight: 550; z-index: 1 }
+th:first-child, td:first-child { position: sticky; left: 0; text-align: left }
+th:first-child { z-index: 2 }
+tbody tr:hover td { background: var(--color-tint) }
+#services a { font-weight: 600 }
+td.empty { text-align: center; white-space: normal; color: var(--color-muted); padding: var(--space-6) }
+td.bad { color: var(--color-warn); font-weight: 600 }
+#log :is(th,td):nth-child(2), #log :is(th,td):last-child { text-align: left }
+#log td:last-child { font: 13px var(--font-code); user-select: all }
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) }
+.filters :is(input,select) { max-width: 100%; color: var(--color-ink) }
+@media (pointer:coarse) {
+  input, select, button { min-height: 44px }
+}
+@media (max-width: 900px) {
+  .bar { gap: var(--space-1) }
+  nav { order: 3; width: 100%; margin: 0 }
+  .title { gap: var(--space-3) }
+  .counts { width: 100%; order: 3; gap: var(--space-3) }
+}
+@media (max-width: 760px) {
+  .instrument { --rail: 108px; --scale: 0px; padding-inline: var(--space-3) }
+  .controls, nav { gap: var(--space-3) }
+  #clock, .limit { display: none }
+  .plot { grid-column: 2; height: 48px }
+  .reading { flex-direction: column; gap: 0; padding-right: var(--space-2) }
+  .reading b { font-size: 15px }
+  #throughput b { font-size: 23px }
+  #throughput small { font-size: 12px; gap: var(--space-1) }
+  #throughput small::before { width: 9px }
+  #ticks { margin-top: var(--space-1) }
+  #ticks span:not(:first-child,:last-child) { display: none }
+  .bar { padding-bottom: 0 }
+  .range button { min-width: 44px; padding-inline: var(--space-2) }
+  .filters input { width: 100% }
+  th, td { padding: var(--space-3) var(--space-2) }
+  section { margin-block: var(--space-6) }
+  .scroll { scrollbar-gutter: auto }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" fill="currentColor">
+        <path d="M1 15 13 1l-2 10h8L7 26l2-11zM16 21l6-8-1 5h6l-9 9 2-6z"/>
+      </svg>
+      Tinyflare
+    </div>
+    <nav aria-label="Observability">
+      <a href="#services">Services</a><a href="#log">Request log</a>
+    </nav>
+    <div class="controls">
+      <span id="state" role="status">Connecting</span>
+      <time id="clock"></time>
+      <button id="pause"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path id="symbol" d="M2 1h3v12H2zM9 1h3v12H9z"/></svg><span>Pause</span></button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>Enable JavaScript to inspect traffic, or open the <a href="/cdn-cgi/local/observe/data">raw snapshot</a>.</noscript>
+  <section aria-labelledby="heading">
+    <div class="row title">
+      <h1 id="heading">Local activity</h1>
+      <div class="counts">
+        <span><b id="total">—</b> requests &amp; events</span>
+        <span><b id="errors">—</b> errors</span>
+        <span><b id="active">—</b> in flight</span>
+        <span id="started"></span>
+      </div>
+      <div class="range" role="group" aria-label="Chart and request log range">
+        <button data-seconds="30" aria-pressed="false">30s</button>
+        <button data-seconds="60" aria-pressed="true">1m</button>
+        <button data-seconds="300" aria-pressed="false">5m</button>
+      </div>
+    </div>
+    <div id="issue" class="notice" role="alert" hidden></div>
+    <div class="instrument" id="charts">
+      <div class="lane">
+        <div class="reading" id="throughput"><span>Requests / sec</span><b id="rate">—</b><small id="failure">Errors / sec</small></div>
+        <span class="limit"></span><div class="plot" id="traffic" data-note="Waiting for samples"></div>
+      </div>
+      <div class="lane">
+        <div class="reading"><span>Recent p95</span><b id="p95">—</b></div>
+        <span class="limit"></span><div class="plot" id="latency" data-note="Waiting for requests"></div>
+      </div>
+      <div class="lane">
+        <div class="reading"><span>CPU</span><b id="cpu">—</b></div>
+        <span class="limit"></span><div class="plot" id="processor" data-note="Waiting for CPU"></div>
+      </div>
+      <div class="lane">
+        <div class="reading"><span>Memory RSS</span><b id="memory">—</b></div>
+        <span class="limit"></span><div class="plot" id="resident" data-note="Waiting for memory"></div>
+      </div>
+      <div class="lane">
+        <div class="reading"><span>State disk</span><b id="disk">—</b></div>
+        <span class="limit"></span><div class="plot" id="storage" data-note="Waiting for disk"></div>
+      </div>
+      <div class="axis">
+        <label id="at" for="scrub">Latest</label>
+        <input type="range" id="scrub" aria-label="Inspect samples" min="0" max="1" value="1" disabled>
+        <div id="ticks"></div>
+      </div>
+    </div>
+    <div class="row hint under">
+      <span id="coverage">Reading local counters…</span>
+      <span>Dots show latency. Dashed lines and crosses mark errors (400+).</span>
+    </div>
+  </section>
+  <section id="services" aria-labelledby="service-title">
+    <div class="row title">
+      <h2 id="service-title">Services</h2>
+      <span class="hint">Totals since start. Latency uses the last 256 per service.</span>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Service metrics">
+      <table aria-labelledby="service-title">
+        <thead><tr><th>Service</th><th>Requests</th><th>Errors</th><th>Error rate</th><th>p50</th><th>p95</th><th>In</th><th>Out</th></tr></thead>
+        <tbody id="metrics"><tr><td class="empty" colspan="8">Waiting for service counters</td></tr></tbody>
+      </table>
+    </div>
+    <p class="hint under">Counts include internal events. A Worker request can also trigger a service event.</p>
+  </section>
+  <section id="log" aria-labelledby="log-title">
+    <div class="row title">
+      <h2 id="log-title">Request log</h2>
+      <div class="filters">
+        <select id="service" aria-label="Filter by service"><option value="">All services</option></select>
+        <select id="status" aria-label="Filter by status">
+          <option value="">All statuses</option><option value="errors">Errors ≥400</option>
+          <option value="4">4xx</option><option value="5">5xx</option>
+        </select>
+        <input id="trace" type="search" aria-label="Find trace ID" placeholder="Find trace ID" maxlength="64">
+        <button id="clear">Clear</button>
+      </div>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Recent requests and events">
+      <table aria-labelledby="log-title">
+        <thead><tr><th>Local time</th><th>Service</th><th>Method</th><th>Status</th><th>Latency</th><th>Trace ID</th></tr></thead>
+        <tbody id="requests"><tr><td class="empty" colspan="6">Waiting for request history</td></tr></tbody>
+      </table>
+    </div>
+    <div class="row hint under">
+      <span id="matches"></span><span>Newest first, up to 100 retained. Select a trace ID, then copy.</span>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+function put(id, value) {
+  if ($(id).textContent !== String(value)) $(id).textContent = value;
+}
+const count = n => n.toLocaleString("en-US");
+const number = n => n == null ? "—" : n > 0 && n < 0.01 ? "<0.01" :
+  n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const ms = n => n == null ? "—" : number(n) + " ms";
+const pct = n => n == null ? "—" : number(n) + "%";
+function bytes(n) {
+  if (n == null) return "—";
+  const i = Math.min(4, Math.floor(Math.log2(Math.max(1, n)) / 10));
+  return number(n / 1024 ** i) + " " + ["B", "KiB", "MiB", "GiB", "TiB"][i];
+}
+const clock = new Intl.DateTimeFormat("en-GB", {timeStyle: "medium", hourCycle: "h23"});
+const time = t => clock.format(t);
+const precise = t => time(t) + "." + String(t % 1000).padStart(3, "0");
+const query = new URLSearchParams(location.search);
+const ranges = document.querySelectorAll("[data-seconds]");
+let seconds = [30, 60, 300].includes(+query.get("seconds")) ? +query.get("seconds") : 60;
+let snapshot, samples = [], events = [], start, span, selected, paused = false;
+let filter = query.get("service") || "";
+$("status").value = ["errors", "4", "5"].includes(query.get("status")) ? query.get("status") : "";
+// Keep trace fragments out of browser history and HTTP logs.
+function saveFilters() {
+  const url = new URL(location.href);
+  url.searchParams.set("seconds", seconds);
+  for (const [k,v] of [["service", filter], ["status", $("status").value]]) {
+    if (v) url.searchParams.set(k, v);
+    else url.searchParams.delete(k);
+  }
+  history.replaceState(null, "", url);
+}
+
+// Only numeric coordinates enter SVG. All server strings go through textContent.
+const fraction = t => (t - start) / span;
+function plot(id, key, format, note) {
+  const node = $(id);
+  const w = node.clientWidth, h = node.clientHeight;
+  const data = id === "latency" ? events : samples;
+  const values = data.map(d => d[key]).filter(Number.isFinite);
+  const peak = values.length ? Math.max(...values) : null;
+  const x = t => Math.max(0, fraction(t)) * w;
+  const y = v => h - 2 - (h - 5) * v / (peak || 1);
+  let svg = '<path class="grid" d="M0 2H' + w + 'M0 ' + h/2 + 'H' + w + 'M0 ' + (h-2) + 'H' + w + '"/>';
+  node.previousElementSibling.textContent = peak == null ? "" : format(peak);
+  node.dataset.note = peak == null ? note : "";
+  if (id === "latency") {
+    for (const e of data) {
+      const px = x(e.ts_ms), py = y(e.duration_ms);
+      svg += e.status >= 400 ?
+        '<path class="line error" style="stroke-dasharray:none" d="M' + (px-3) + ' ' + (py-3) + 'l6 6m-6 0l6 -6"/>' :
+        '<circle class="point" cx="' + px + '" cy="' + py + '" r="3"/>';
+    }
+  } else if (id === "traffic") {
+    // Each delta belongs to its actual sampling interval. Never extend to now.
+    let fill = "", requests = "", errors = "";
+    for (const s of samples) {
+      if (s.rate == null) continue;
+      const left = x(s.from), right = x(s.ts_ms);
+      fill += "M" + left + " " + (h-2) + "V" + y(s.rate) + "H" + right + "V" + (h-2) + "Z";
+      requests += (requests ? "V" : "M" + left + " ") + y(s.rate) + "H" + right;
+      if (s.failed > 0) errors += "M" + left + " " + y(s.failed) + "H" + right;
+    }
+    svg += '<path class="area" d="' + fill + '"/><path class="line" d="' + requests +
+      '"/><path class="line error" d="' + errors + '"/>';
+  } else {
+    let path = "", connected = false;
+    for (const s of samples) {
+      if (s[key] == null) { connected = false; continue; }
+      const px = x(s.ts_ms), py = y(s[key]);
+      path += (connected ? "L" : "M") + px + " " + py;
+      if (!connected) svg += '<circle class="point" cx="' + px + '" cy="' + py + '" r="2"/>';
+      connected = true;
+    }
+    svg += '<path class="line" d="' + path + '"/>';
+  }
+  node.innerHTML = '<svg aria-hidden="true">' + svg + '</svg>';
+}
+
+function inspect(index) {
+  const s = samples[index] || samples.at(-1);
+  selected = samples[index]?.ts_ms;
+  $("charts").classList.toggle("inspecting", selected != null);
+  if (s) $("charts").style.setProperty("--cursor", fraction(s.ts_ms) * 100 + "%");
+  $("scrub").value = selected == null ? samples.length : index;
+  put("at", selected == null ? "Latest" : time(selected));
+  put("rate", number(s?.rate));
+  put("failure", number(s?.failed) + " errors/s");
+  put("cpu", pct(s?.cpu_percent));
+  put("memory", bytes(s?.rss_bytes));
+  put("disk", bytes(s?.disk_bytes));
+  if (s) $("scrub").setAttribute("aria-valuetext", [
+    selected == null ? "Latest" : time(selected), number(s.rate) + " requests/s",
+    $("failure").textContent, "CPU " + pct(s.cpu_percent), "Memory " + bytes(s.rss_bytes),
+    "Disk " + bytes(s.disk_bytes)
+  ].join(", "));
+}
+$("scrub").oninput = e => inspect(+e.target.value);
+for (const node of document.querySelectorAll(".plot")) {
+  node.onpointermove = e => {
+    if (!samples.length || e.pointerType !== "mouse") return;
+    const rect = node.getBoundingClientRect();
+    const t = start + span * (e.clientX - rect.left) / rect.width;
+    const nearest = samples.reduce((best, s, i) =>
+      Math.abs(s.ts_ms - t) < Math.abs(samples[best].ts_ms - t) ? i : best, 0);
+    inspect(nearest);
+  };
+  node.onpointerleave = () => inspect();
+}
+
+function charts() {
+  if (!snapshot) return;
+  plot("traffic", "rate", number, "Waiting for two samples");
+  plot("latency", "duration_ms", ms, "No requests in range");
+  plot("processor", "cpu_percent", pct, "CPU unavailable");
+  plot("resident", "rss_bytes", bytes, "RSS unavailable");
+  plot("storage", "disk_bytes", bytes, "Disk unavailable");
+  const ticks = [];
+  const intervals = span < 5000 ? 1 : 4;
+  for (let i = 0; i <= intervals; i++) {
+    const tick = document.createElement("span");
+    tick.textContent = time(start + span * i / intervals);
+    ticks.push(tick);
+  }
+  $("ticks").replaceChildren(...ticks);
+  $("scrub").max = samples.length;
+  $("scrub").disabled = !samples.length;
+  inspect(samples.findIndex(s => s.ts_ms === selected));
+}
+new ResizeObserver(charts).observe($("traffic"));
+
+function row(parent, cells, errorColumn) {
+  const tr = document.createElement("tr");
+  cells.forEach((value,i) => {
+    const td = tr.insertCell();
+    td.textContent = value;
+    if (errorColumn === i) td.className = "bad";
+  });
+  parent.append(tr);
+  return tr;
+}
+function empty(parent, columns, message) {
+  const td = row(parent, [message]).cells[0];
+  td.colSpan = columns;
+  td.className = "empty";
+}
+function services() {
+  const data = snapshot.services;
+  put("service-title", "Services (" + data.length + ")");
+  // Retain links and focus across refreshes while the service set is stable.
+  const table = $("metrics");
+  const names = data.map(s => s.name);
+  if (filter && !names.includes(filter)) names.push(filter);
+  const select = $("service");
+  if (JSON.stringify(names) !== select.dataset.names) {
+    select.dataset.names = JSON.stringify(names);
+    select.replaceChildren(new Option("All services", ""), ...names.map(n => new Option(n,n)));
+  }
+  select.value = filter;
+  const key = JSON.stringify(data.map(s => s.name));
+  if (table.dataset.key !== key) {
+    table.dataset.key = key;
+    table.replaceChildren();
+    if (!data.length) empty(table, 8, "No service activity yet. Send a request to Tinyflare to start measuring.");
+    for (const s of data) {
+      const tr = row(table, Array(8).fill(""));
+      const link = document.createElement("a");
+      link.textContent = s.name;
+      link.href = "#log";
+      link.onclick = () => {
+        select.value = s.name;
+        $("status").value = $("trace").value = "";
+        changeLog();
+      };
+      tr.cells[0].append(link);
+    }
+  }
+  data.forEach((s,i) => {
+    const cells = table.rows[i].cells;
+    const values = [count(s.requests), count(s.errors), s.requests ? pct(s.errors * 100 / s.requests) : "—",
+      ms(s.p50_ms), ms(s.p95_ms), bytes(s.bytes_in), bytes(s.bytes_out)];
+    values.forEach((v,j) => { if (cells[j+1].textContent !== v) cells[j+1].textContent = v; });
+    cells[2].classList.toggle("bad", s.errors > 0);
+  });
+}
+
+let previousLog;
+function log() {
+  const status = $("status").value;
+  const trace = $("trace").value.trim().toLowerCase();
+  const matches = events.filter(e => (!filter || e.service === filter)
+    && (!trace || e.trace_id.toLowerCase().includes(trace))
+    && (!status || (status === "errors" ? e.status >= 400 : Math.floor(e.status / 100) === +status)));
+  put("matches", matches.length + " of " + events.length + " in range");
+  const key = JSON.stringify([matches, events.length === 0]);
+  if (key === previousLog) return;
+  previousLog = key;
+  const fragment = document.createDocumentFragment();
+  for (const e of matches) {
+    row(fragment, [precise(e.ts_ms), e.service, e.method, e.status, ms(e.duration_ms), e.trace_id],
+      e.status >= 400 ? 3 : -1);
+  }
+  if (!matches.length) empty(fragment, 6, events.length ?
+    "No matches. Clear filters to see all recent requests." : "No requests in range. Widen the range or send traffic.");
+  $("requests").replaceChildren(fragment);
+}
+function changeLog() {
+  filter = $("service").value;
+  saveFilters();
+  if (snapshot) log();
+}
+$("status").onchange = $("service").onchange = changeLog;
+$("trace").oninput = () => { if (snapshot) log(); };
+$("clear").onclick = () => {
+  $("service").value = $("status").value = $("trace").value = "";
+  changeLog();
+};
+
+function render() {
+  for (const b of ranges) b.setAttribute("aria-pressed", +b.dataset.seconds === seconds);
+  if (!snapshot) return;
+  const d = snapshot;
+  start = Math.max(d.started_ms, d.now_ms - seconds * 1000);
+  span = Math.max(1, d.now_ms - start);
+  const within = s => s.ts_ms >= start && s.ts_ms <= d.now_ms;
+  samples = d.samples.map((s, i) => {
+    const prev = d.samples[i-1];
+    if (!prev || prev.ts_ms >= s.ts_ms || s.requests < prev.requests || s.errors < prev.errors) return s;
+    const dt = (s.ts_ms - prev.ts_ms) / 1000;
+    return {...s, from: prev.ts_ms, rate: (s.requests - prev.requests) / dt, failed: (s.errors - prev.errors) / dt};
+  }).filter(within);
+  events = d.recent.filter(within);
+  const timings = events.map(e => e.duration_ms).sort((a,b) => a-b);
+  put("p95", ms(timings[Math.ceil(timings.length * .95)-1]));
+  put("clock", time(d.now_ms));
+  put("total", count(d.requests));
+  put("errors", count(d.errors));
+  put("active", count(d.active));
+  put("started", "Since " + new Date(d.started_ms).toLocaleString("en-GB", {dateStyle:"short", timeStyle:"medium"}));
+  const latest = samples.at(-1);
+  const memory = latest?.cgroup_peak_bytes == null ? "" :
+    " Cgroup lifetime peak " + bytes(latest.cgroup_peak_bytes) + " of " + bytes(latest.cgroup_limit_bytes) + ".";
+  put("coverage", samples.length + " samples, " + events.length + " recent timings. 100% CPU equals one core." + memory);
+  charts();
+  services();
+  log();
+}
+for (const b of ranges) b.onclick = () => {
+  seconds = +b.dataset.seconds;
+  selected = null;
+  saveFilters();
+  render();
+};
+
+let timer, pending;
+function notify(message) {
+  $("issue").hidden = !message;
+  put("issue", message);
+}
+async function refresh() {
+  const request = new AbortController();
+  pending = request;
+  const timeout = setTimeout(() => request.abort(), 5000);
+  try {
+    const response = await fetch("/cdn-cgi/local/observe/data", {
+      cache: "no-store", signal: request.signal, redirect: "error"
+    });
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (pending !== request) return;
+    if (![data.started_ms, data.now_ms, data.active, data.requests, data.errors].every(Number.isFinite)
+      || ![data.services, data.samples, data.recent].every(Array.isArray)) throw Error();
+    const restart = snapshot && snapshot.started_ms !== data.started_ms;
+    if (restart) selected = null;
+    snapshot = data;
+    render();
+    put("state", "Live");
+    notify(restart ? "Tinyflare restarted. The new process has fresh counters." : "");
+  } catch {
+    if (pending !== request) return;
+    put("state", "Offline");
+    notify("Cannot read local telemetry. Check that Tinyflare is running with --observe. " +
+      (snapshot ? "Showing the last snapshot from " + time(snapshot.now_ms) + ". " : "") + "Retrying automatically.");
+    if (!snapshot) put("coverage", "No snapshot available.");
+  } finally {
+    clearTimeout(timeout);
+    if (pending === request) {
+      pending = null;
+      timer = setTimeout(refresh, 2000);
+    }
+  }
+}
+$("pause").onclick = () => {
+  paused = !paused;
+  $("pause").querySelector("span").textContent = paused ? "Resume" : "Pause";
+  $("symbol").setAttribute("d", paused ? "M2 1L12 7 2 13Z" : "M2 1h3v12H2zM9 1h3v12H9z");
+  if (paused) {
+    clearTimeout(timer);
+    pending?.abort();
+    pending = null;
+    put("state", "Paused");
+    notify("");
+  } else {
+    put("state", "Connecting");
+    refresh();
+  }
+};
+render();
+refresh();
+</script>
+</body>
+</html>

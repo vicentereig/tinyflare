@@ -1,0 +1,15 @@
+*
+!Cargo.toml
+!Cargo.lock
+!install-workerd.sh
+!*.mjs
+!src/**
+!tests/**
+!docs/rest-inventory.csv
+**/target/
+**/.venv/
+**/.wrangler/
+**/.env
+**/.env.*
+**/__pycache__/
+!dashboard.html
