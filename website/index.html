@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tinyflare — Run your Cloudflare stack locally</title>
+  <meta name="description" content="Run Workers, R2, Queues and streaming pipelines locally with Rust and workerd. Try the interactive tinyflare manual and copy the commands.">
+  <link rel="canonical" href="https://oss.vicente.services/tinyflare/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://oss.vicente.services/tinyflare/">
+  <meta property="og:title" content="tinyflare — Run your Cloudflare stack locally">
+  <meta property="og:description" content="A hands-on guide to local Workers, R2, Queues and streaming pipelines with Rust and workerd.">
+  <meta property="og:image" content="https://oss.vicente.services/tinyflare/social.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="tinyflare, an unofficial Cloudflare clone. An orange cloud rises from a vintage computer.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="tinyflare — Run your Cloudflare stack locally">
+  <meta name="twitter:description" content="Try a local Worker, trace an alert through a queue and replay a test offline.">
+  <meta name="twitter:image" content="https://oss.vicente.services/tinyflare/social.png">
+  <meta name="twitter:image:alt" content="tinyflare and an orange cloud rising from a vintage computer.">
+  <link rel="icon" href="art.png">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+  <noscript>
+    <style>
+      .tabs, .copy, .controls > :is(.bar, .range, .response, .state, .actions, .report, .retry, .counter, progress, #phase) { display: none }
+      [role="tabpanel"] { border-top: 1px solid; margin-top: 1rem }
+      .bench { display: block }
+    </style>
+  </noscript>
+  <script defer src="demo.js"></script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="1"/><path d="M15 5V3H3v12h2"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m3 5 7 7-7 7m9-1h9"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M1 12h6l3-9 5 18 3-9h5"/></symbol>
+    <symbol id="db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6"/></symbol>
+    <symbol id="worker" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+    <symbol id="page" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="1"/><path d="M2 9h20M5 6.5h2m2 0h2"/></symbol>
+    <symbol id="queue" viewBox="0 0 24 24"><path d="M2 5h20v4H2zm0 7h20v4H2zm0 7h20"/></symbol>
+    <symbol id="bucket" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="m3 5 3 15q6 4 12 0l3-15M5 12q7 4 14 0"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 4v7h7M3 11a9 9 0 1 1 2 7"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <a class="brand" href="#top"><span class="stripes" aria-hidden="true"></span>tinyflare</a>
+    <a class="index-link" href="#manual">Manual index ↓</a>
+    <span class="stamp small">0.2 · Rust + workerd</span>
+    <a class="source" href="https://github.com/vicentereig/tinyflare">GitHub ↗</a>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="product">
+      <div class="intro">
+        <h1 id="product">tinyflare</h1>
+        <p class="tagline">Run your Cloudflare stack locally.</p>
+      </div>
+      <img class="art" src="art.png" width="887" height="887" alt="Pocket Cloud, an orange halftone cloud rising from a vintage desktop computer.">
+      <div class="start">
+        <p class="pitch">Develop with Workers, R2, Queues and streaming pipelines on your laptop. SQLite keeps your state between restarts. No Node.js required.</p>
+        <div class="quick">
+          <div class="bar">
+            <h2 class="small"><svg aria-hidden="true"><use href="#terminal"/></svg> Quickstart</h2>
+            <button class="copy" data-target="setup" aria-label="Copy quickstart commands"><svg aria-hidden="true"><use href="#copy"/></svg><span>Copy</span></button>
+          </div>
+          <pre><code id="setup"><span>./install-workerd.sh</span>
+<span>cargo build --locked --bins</span>
+<span>./target/debug/tinyflare --observe</span></code></pre>
+        </div>
+        <details class="requirements">
+          <summary>Setup requirements</summary>
+          <p>From the repo root on macOS or Linux, use Rust 1.95, a C compiler, curl, tar and sha512sum or shasum. Already have workerd? Set <code>WORKERD_BIN</code> to its absolute path and skip the installer.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="demo" aria-labelledby="play">
+      <div class="section-head">
+        <h2 id="play">Local playground</h2>
+        <span class="small">Browser simulation</span>
+      </div>
+      <noscript>Enable JavaScript for the simulation. The commands below work from the repository root.</noscript>
+      <div class="tabs" role="tablist" aria-label="Simulations">
+        <button role="tab" id="serve-tab" aria-controls="serve" aria-selected="true"><b>01</b> Serve &amp; persist</button>
+        <button role="tab" id="triage-tab" aria-controls="triage" aria-selected="false" tabindex="-1"><b>02</b> Triage agent <span>harness</span></button>
+        <button role="tab" id="offline-tab" aria-controls="offline" aria-selected="false" tabindex="-1"><b>03</b> Offline replay</button>
+      </div>
+      <section id="serve" role="tabpanel" aria-labelledby="serve-tab">
+        <div class="bench">
+          <div class="controls">
+            <div class="bar mono"><span><svg aria-hidden="true"><use href="#terminal"/></svg>127.0.0.1:8787</span><strong class="led small" id="power">Running</strong></div>
+            <h3>Hello Worker</h3>
+            <p>Deploy the static page, then restart the server to check that the page survives.</p>
+            <div class="response">
+              <code>/cdn-cgi/local/workers/hello/</code>
+              <div id="hello" role="status">Waiting for deployment</div>
+            </div>
+            <div class="state mono"><svg aria-hidden="true"><use href="#db"/></svg>.state/workers.sqlite <strong class="led small off" id="disk">Empty</strong></div>
+            <div class="actions">
+              <button id="provision" class="primary">Provision →</button>
+              <button id="restart" disabled><svg aria-hidden="true"><use href="#refresh"/></svg>Ctrl+C &amp; restart</button>
+            </div>
+          </div>
+        </div>
+        <details class="commands">
+          <summary>Terminal commands</summary>
+          <p>Leave the quickstart server running. In a second terminal at the repo root, deploy the fixture and fetch its URL. The separate Worker at <code>/</code> returns 404 until its bucket has content.</p>
+          <button class="copy" data-target="apply" aria-label="Copy provisioning commands"><svg aria-hidden="true"><use href="#copy"/></svg><span>Copy</span></button>
+          <pre><code id="apply">url=$(./target/debug/tinyflare-provision apply \
+  --config tests/fixtures/hello/wrangler.jsonc \
+  --origin http://127.0.0.1:8787)
+curl -fsS "$url"</code></pre>
+          <p>Press Ctrl+C in the first terminal. Run <code>./target/debug/tinyflare --observe</code> again, then refresh the page.</p>
+        </details>
+      </section>
+      <section id="triage" role="tabpanel" aria-labelledby="triage-tab">
+        <div class="bench">
+          <div class="controls">
+            <div class="bar mono"><span><svg aria-hidden="true"><use href="#bucket"/></svg>REPORTS / deploy.json</span><strong class="mono">{"revision":"v42"}</strong></div>
+            <h3>Latency alert</h3>
+            <p>Above 500 ms, the agent looks up the deployment. Otherwise it keeps monitoring.</p>
+            <div class="range">
+              <label for="latency">Latency <output id="ms" for="latency">850 ms</output></label>
+              <input id="latency" type="range" min="0" max="1000" value="850">
+              <div class="presets"><button data-ms="120">120 ms</button><button data-ms="850">850 ms</button></div>
+            </div>
+            <label class="retry"><input type="checkbox" id="retry">Trigger queue retry</label>
+            <div class="actions"><button id="post" class="primary">POST alert →</button><code id="run">run_id = demo</code></div>
+            <div class="report" role="status"><code id="decision">Waiting for an alert</code><p id="effects"></p></div>
+          </div>
+        </div>
+        <details class="commands">
+          <summary>Terminal commands</summary>
+          <p>Keep the quickstart server running. In a second terminal, provision the agent and Basin pipeline, seed R2 and post the selected latency. Use a fresh run ID for each alert.</p>
+          <button class="copy" data-target="alert" aria-label="Copy agent commands"><svg aria-hidden="true"><use href="#copy"/></svg><span>Copy</span></button>
+          <pre><code id="alert">project=tests/fixtures/triage
+agent=$(./target/debug/tinyflare-provision apply \
+  --origin http://127.0.0.1:8787 \
+  --config "$project/wrangler.jsonc" --resources "$project/resources.jsonc")
+curl -fsS -X PUT "$agent" -d '{"revision":"v42"}'
+curl -fsS "$agent" -d '{"run_id":"<span id="alert-id">demo</span>","latency_ms":<span id="alert-ms">850</span>}'
+curl -fs --retry 5 --retry-all-errors --retry-delay 1 "${agent}?id=<span id="query-id">demo</span>"</code></pre>
+          <p>The retry switch simulates a lost acknowledgement. The fixture writes one report per ID, but repeated calls can emit duplicate traces. Deduplicate side effects by <code>run_id</code> in your own handler.</p>
+        </details>
+      </section>
+      <section id="offline" role="tabpanel" aria-labelledby="offline-tab">
+        <div class="bench">
+          <div class="controls">
+            <div class="bar mono"><span><svg aria-hidden="true"><use href="#terminal"/></svg>cargo test --locked --offline</span></div>
+            <h3>Replay a capture</h3>
+            <p>Follow the Rust checks, then watch the Python replay compare station IDs and prices after two restarts.</p>
+            <div class="counter"><span id="count">0</span> / 11,508</div>
+            <progress value="0" max="11508" aria-label="Station records checked"></progress>
+            <p class="mono" id="phase" role="status">Ready to run offline</p>
+            <div class="actions"><button id="replay" class="primary">Run tests &amp; replay →</button></div>
+          </div>
+        </div>
+        <details class="commands">
+          <summary>Terminal commands</summary>
+          <p>Install workerd and build both binaries with the quickstart commands. Run <code>cargo test --locked</code> once to cache Rust test dependencies. Then disconnect and run both checks.</p>
+          <button class="copy" data-target="suite" aria-label="Copy offline commands"><svg aria-hidden="true"><use href="#copy"/></svg><span>Copy</span></button>
+          <pre><code id="suite">cargo test --locked --offline
+python3 -B tests/replay_capture.py</code></pre>
+        </details>
+      </section>
+    </section>
+
+    <section id="manual" aria-labelledby="manual-title">
+      <div class="section-head">
+        <h2 id="manual-title">Manual index</h2>
+        <a class="small" href="https://github.com/vicentereig/tinyflare#readme">README ↗</a>
+      </div>
+      <div class="chapters">
+        <a href="https://github.com/vicentereig/tinyflare#serve-your-first-page"><b>01</b><h3>Serve your first page</h3><p>Install workerd and deploy the hello fixture.</p></a>
+        <a href="https://github.com/vicentereig/tinyflare#run-an-agent-harness-on-tinyflare"><b>02</b><h3>Agent triage</h3><p>Trace an alert from a queue to an R2 report.</p></a>
+        <a href="https://github.com/vicentereig/tinyflare#bring-your-own-project"><b>03</b><h3>Bring your own project</h3><p>Use Wrangler JSONC, built JavaScript and static assets.</p></a>
+        <a href="https://github.com/vicentereig/tinyflare#test-offline"><b>04</b><h3>Test offline</h3><p>Check delivery and recovery with cached dependencies.</p></a>
+      </div>
+      <aside>
+        <h3>Local use only</h3>
+        <p>Tinyflare listens on loopback, trusts local processes and stores Worker secrets unencrypted. Use trusted code and dummy credentials. Keep <code>.state/</code> private. This independent project covers a <a href="https://github.com/vicentereig/tinyflare/blob/main/docs/README.md">subset of Cloudflare APIs</a>. Test against the hosted services before relying on equivalent behavior.</p>
+      </aside>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="https://vicente.services/"><span class="stripes" aria-hidden="true"></span>Vicente Reig</a>
+    <a href="https://github.com/vicentereig/tinyflare/blob/main/LICENSE">MIT License</a>
+    <a href="#top">Back to top ↑</a>
+  </footer>
+  <template id="activity">
+    <div class="activity">
+      <div class="bar mono"><span><svg aria-hidden="true"><use href="#pulse"/></svg><span class="activity-name">Local activity</span></span><span class="path">/cdn-cgi/local/observe</span></div>
+      <ol class="flow" aria-label="Service path"></ol>
+      <ol class="events" aria-label="Simulation events"></ol>
+    </div>
+  </template>
+  <div class="sr" role="status" id="clipboard"></div>
+</body>
+</html>
